@@ -7,13 +7,16 @@ import android.content.IntentFilter
 import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
@@ -35,7 +38,6 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(AndroidBridge(this), "AndroidBridge")
         webView.webViewClient = WebViewClient()
 
-        // تحميل الواجهة المدمجة مباشرة لضمان عمل الألوان والأزرار والسكريبت 100%
         webView.loadDataWithBaseURL(
             "https://appassets.androidplatform.net/",
             getEmbeddedHtml(),
@@ -155,7 +157,7 @@ class MainActivity : AppCompatActivity() {
                 <span id="scanIcon" class="scan-icon">🛡️</span>
                 <span id="scanText">بدء الفحص</span>
             </button>
-            <p id="scanSubtext" class="scan-subtext">اضغط لبدء فحص اختناق معالج Exynos 990 والمستشعرات والبطارية</p>
+            <p id="scanSubtext" class="scan-subtext">اضغط لبدء فحص اختناق معالج Exynos 990 والمستشعرات والبطارية والشاشة</p>
             <div id="progressContainer" class="hidden">
                 <div class="progress-meta">
                     <span id="currentTaskText">جاري الفحص...</span>
@@ -176,9 +178,9 @@ class MainActivity : AppCompatActivity() {
                 <div id="batHealthVal" class="stat-value">-- %</div>
             </div>
             <div class="stat-card">
-                <div class="stat-emoji">⚡</div>
-                <div class="stat-label">الاختناق</div>
-                <div id="throttlingVal" class="stat-value">-- %</div>
+                <div class="stat-emoji">🖥️</div>
+                <div class="stat-label">تردد الشاشة</div>
+                <div id="refreshRateVal" class="stat-value">-- Hz</div>
             </div>
         </section>
         <section id="resultsSection" class="hidden" style="display:flex; flex-direction:column; gap:16px;">
@@ -205,12 +207,6 @@ class MainActivity : AppCompatActivity() {
             t.innerText = msg; t.classList.add('show');
             setTimeout(() => t.classList.remove('show'), 2500);
         }
-        const detectedIssues = [
-            { id: 'fix_120hz', title: 'تردد الشاشة 120Hz', desc: 'يرفع استهلاك البطارية وحرارة المعالج.', action: 'التبديل إلى 60Hz القياسي.' },
-            { id: 'fix_bg_apps', title: 'تطبيقات الخلفية', desc: 'تسبب سخونة البوردة واستنزاف الطاقة.', action: 'إيقاف التطبيقات النشطة في الخلفية.' },
-            { id: 'fix_4g_dual', title: 'شبكة Dual SIM 4G/3G', desc: 'ضعف الإشارة يرفع حرارة آيسي الشبكة.', action: 'مراجعة إعدادات الشبكة.' },
-            { id: 'fix_cpu_cache', title: 'حرارة معالج Exynos 990', desc: 'تؤثر على سلاسة الأداء تحت الضغط.', action: 'مراجعة استهلاك البطارية.' }
-        ];
         function startDeepScan() {
             document.getElementById('progressContainer').classList.remove('hidden');
             document.getElementById('resultsSection').classList.add('hidden');
@@ -226,7 +222,7 @@ class MainActivity : AppCompatActivity() {
         function finishScan() {
             document.getElementById('scanText').innerText = 'إعادة الفحص';
             document.getElementById('statusBadge').innerText = 'اكتمل التقرير';
-            let realTemp = '39.5', realVoltage = '4.10', realLevel = '60', sensorsCount = 24;
+            let realTemp = '39.5', realVoltage = '4.10', realLevel = '60', sensorsCount = 24, refreshRate = 60;
             if (typeof AndroidBridge !== 'undefined') {
                 try {
                     const bat = JSON.parse(AndroidBridge.getRealBatteryInfo());
@@ -234,18 +230,34 @@ class MainActivity : AppCompatActivity() {
                     realVoltage = bat.voltage.toFixed(2);
                     realLevel = bat.level;
                     sensorsCount = AndroidBridge.getSensorsCount();
+                    refreshRate = AndroidBridge.getRealRefreshRate();
                 } catch (e) {}
             }
             const tNum = parseFloat(realTemp);
             document.getElementById('cpuTempVal').innerText = realTemp + ' °C';
             document.getElementById('cpuTempVal').className = 'stat-value ' + (tNum >= 39 ? 'text-amber' : 'text-emerald');
             document.getElementById('batHealthVal').innerText = realLevel + ' %';
-            document.getElementById('throttlingVal').innerText = tNum >= 40 ? '14 %' : '3 %';
+            document.getElementById('refreshRateVal').innerText = refreshRate + ' Hz';
+            document.getElementById('refreshRateVal').className = 'stat-value ' + (refreshRate > 65 ? 'text-amber' : 'text-emerald');
+
+            const isHighRefresh = refreshRate > 65;
             document.getElementById('hardwareReportList').innerHTML =
                 '<div class="hw-item"><div><div class="hw-name">معالج Exynos 990</div><div class="hw-status ' + (tNum>=40?'text-amber':'text-emerald') + '">الحرارة الحالية: ' + realTemp + '°C</div></div><span>' + (tNum>=40?'⚠️':'✅') + '</span></div>' +
+                '<div class="hw-item"><div><div class="hw-name">معدل تحديث الشاشة</div><div class="hw-status ' + (isHighRefresh?'text-amber':'text-emerald') + '">' + refreshRate + 'Hz (' + (isHighRefresh?'استهلاك أعلى للبطارية':'الوضع القياسي الموفر للطاقة') + ')</div></div><span>' + (isHighRefresh?'⚠️':'✅') + '</span></div>' +
                 '<div class="hw-item"><div><div class="hw-name">مستشعرات الماذربورد (' + sensorsCount + ')</div><div class="hw-status text-emerald">استجابة سليمة</div></div><span>✅</span></div>' +
                 '<div class="hw-item"><div><div class="hw-name">البطارية والجهد</div><div class="hw-status text-emerald">' + realLevel + '% | ' + realVoltage + 'V</div></div><span>✅</span></div>';
-            document.getElementById('issuesList').innerHTML = detectedIssues.map(function(i) {
+
+            const dynamicIssues = [];
+            if (isHighRefresh) {
+                dynamicIssues.push({ id: 'fix_120hz', title: 'تردد الشاشة المرتفع (' + refreshRate + 'Hz)', desc: 'يرفع استهلاك البطارية وحرارة المعالج.', action: 'التبديل إلى 60Hz القياسي.' });
+            }
+            dynamicIssues.push({ id: 'fix_bg_apps', title: 'تطبيقات الخلفية', desc: 'تسبب سخونة البوردة واستنزاف الطاقة.', action: 'إيقاف التطبيقات النشطة في الخلفية.' });
+            dynamicIssues.push({ id: 'fix_4g_dual', title: 'شبكة Dual SIM 4G/3G', desc: 'ضعف الإشارة يرفع حرارة آيسي الشبكة.', action: 'مراجعة إعدادات الشبكة.' });
+            if (tNum >= 39) {
+                dynamicIssues.push({ id: 'fix_cpu_cache', title: 'حرارة معالج Exynos 990 (' + realTemp + '°C)', desc: 'تؤثر على سلاسة الأداء تحت الضغط.', action: 'مراجعة استهلاك البطارية.' });
+            }
+
+            document.getElementById('issuesList').innerHTML = dynamicIssues.map(function(i) {
                 return '<label class="issue-label">' +
                     '<input type="checkbox" checked data-id="' + i.id + '" data-title="' + i.title + '" class="issue-checkbox">' +
                     '<div>' +
@@ -301,6 +313,22 @@ class MainActivity : AppCompatActivity() {
             json.put("voltage", voltage)
             json.put("level", batteryPct)
             return json.toString()
+        }
+
+        @JavascriptInterface
+        fun getRealRefreshRate(): Int {
+            return try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    context.display?.refreshRate?.roundToInt() ?: 60
+                } else {
+                    @Suppress("DEPRECATION")
+                    val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                    @Suppress("DEPRECATION")
+                    wm.defaultDisplay.refreshRate.roundToInt()
+                }
+            } catch (e: Exception) {
+                60
+            }
         }
 
         @JavascriptInterface
