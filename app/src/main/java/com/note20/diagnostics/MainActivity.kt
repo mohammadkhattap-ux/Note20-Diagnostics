@@ -1,4 +1,3 @@
-```kotlin
 package com.note20.diagnostics
 
 import android.annotation.SuppressLint
@@ -331,4 +330,3 @@ class MainActivity : AppCompatActivity() {
         }
     }
 }
-```
