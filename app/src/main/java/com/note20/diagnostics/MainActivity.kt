@@ -23,7 +23,6 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // إنشاء WebView لملء الشاشة
         webView = WebView(this)
         setContentView(webView)
 
@@ -33,12 +32,10 @@ class MainActivity : AppCompatActivity() {
             allowFileAccess = true
         }
 
-        // ربط الجسر البرمجي باسم "AndroidBridge" لاستدعائه من ملف HTML
         webView.addJavascriptInterface(AndroidBridge(this), "AndroidBridge")
         webView.webViewClient = WebViewClient()
 
-        // تحميل واجهة التطبيق من مجلد assets
-                try {
+        try {
             val htmlContent = assets.open("index.html").bufferedReader().use { it.readText() }
             webView.loadDataWithBaseURL(
                 "https://appassets.androidplatform.net/",
@@ -50,12 +47,10 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) {
             webView.loadUrl("file:///android_asset/index.html")
         }
+    }
 
-
-    // الكلاس المسؤول عن التواصل بين الواجهة ونظام أندرويد الحقيقي
     class AndroidBridge(private val context: Context) {
 
-        // 1. قراءة البيانات الحقيقية للبطارية والحرارة والجهد (بدون روت أو خيارات مطور)
         @JavascriptInterface
         fun getRealBatteryInfo(): String {
             val intentFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
@@ -74,7 +69,6 @@ class MainActivity : AppCompatActivity() {
             return json.toString()
         }
 
-        // 2. عد وفحص المستشعرات الحقيقية في الهاتف
         @JavascriptInterface
         fun getSensorsCount(): Int {
             val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
@@ -82,7 +76,6 @@ class MainActivity : AppCompatActivity() {
             return deviceSensors.size
         }
 
-        // 3. فتح إعدادات البطارية مباشرة بضغطة زر
         @JavascriptInterface
         fun openBatterySettings() {
             val intent = Intent(Intent.ACTION_POWER_USAGE_SUMMARY).apply {
@@ -91,7 +84,6 @@ class MainActivity : AppCompatActivity() {
             context.startActivity(intent)
         }
 
-        // 4. فتح إعدادات الشاشة (لضبط التردد 120Hz والسطوع)
         @JavascriptInterface
         fun openDisplaySettings() {
             val intent = Intent(Settings.ACTION_DISPLAY_SETTINGS).apply {
@@ -100,7 +92,6 @@ class MainActivity : AppCompatActivity() {
             context.startActivity(intent)
         }
 
-        // 5. فتح إعدادات الشبكة (للتحويل من 5G إلى 4G)
         @JavascriptInterface
         fun openNetworkSettings() {
             val intent = Intent(Settings.ACTION_NETWORK_OPERATOR_SETTINGS).apply {
@@ -109,7 +100,6 @@ class MainActivity : AppCompatActivity() {
             context.startActivity(intent)
         }
 
-        // 6. فتح إدارة التطبيقات (لإيقاف التطبيقات التي تعمل في الخلفية)
         @JavascriptInterface
         fun openAppsSettings() {
             val intent = Intent(Settings.ACTION_APPLICATION_SETTINGS).apply {
