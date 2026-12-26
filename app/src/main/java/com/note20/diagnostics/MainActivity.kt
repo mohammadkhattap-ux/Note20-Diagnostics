@@ -38,8 +38,19 @@ class MainActivity : AppCompatActivity() {
         webView.webViewClient = WebViewClient()
 
         // تحميل واجهة التطبيق من مجلد assets
-        webView.loadUrl("file:///android_asset/index.html")
-    }
+                try {
+            val htmlContent = assets.open("index.html").bufferedReader().use { it.readText() }
+            webView.loadDataWithBaseURL(
+                "https://appassets.androidplatform.net/",
+                htmlContent,
+                "text/html",
+                "UTF-8",
+                null
+            )
+        } catch (e: Exception) {
+            webView.loadUrl("file:///android_asset/index.html")
+        }
+
 
     // الكلاس المسؤول عن التواصل بين الواجهة ونظام أندرويد الحقيقي
     class AndroidBridge(private val context: Context) {
