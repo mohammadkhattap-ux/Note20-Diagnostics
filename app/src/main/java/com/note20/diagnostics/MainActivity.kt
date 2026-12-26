@@ -242,21 +242,20 @@ class MainActivity : AppCompatActivity() {
             document.getElementById('cpuTempVal').className = 'stat-value ' + (tNum >= 39 ? 'text-amber' : 'text-emerald');
             document.getElementById('batHealthVal').innerText = realLevel + ' %';
             document.getElementById('throttlingVal').innerText = tNum >= 40 ? '14 %' : '3 %';
-            document.getElementById('hardwareReportList').innerHTML = `
-                <div class="hw-item"><div><div class="hw-name">معالج Exynos 990</div><div class="hw-status ${tNum>=40?'text-amber':'text-emerald'}">الحرارة الحالية: ${realTemp}°C</div></div><span>${tNum>=40?'⚠️':'✅'}</span></div>
-                <div class="hw-item"><div><div class="hw-name">مستشعرات الماذربورد (${sensorsCount})</div><div class="hw-status text-emerald">استجابة سليمة</div></div><span>✅</span></div>
-                <div class="hw-item"><div><div class="hw-name">البطارية والجهد</div><div class="hw-status text-emerald">${realLevel}% | ${realVoltage}V</div></div><span>✅</span></div>
-            `;
-            document.getElementById('issuesList').innerHTML = detectedIssues.map(i => `
-                <label class="issue-label">
-                    <input type="checkbox" checked data-id="${i.id}" data-title="${i.title}" class="issue-checkbox">
-                    <div>
-                        <div class="issue-title">${i.title}</div>
-                        <div class="issue-desc">${i.desc}</div>
-                        <div class="issue-action">🔧 ${i.action}</div>
-                    </div>
-                </label>
-            `).join('');
+            document.getElementById('hardwareReportList').innerHTML =
+                '<div class="hw-item"><div><div class="hw-name">معالج Exynos 990</div><div class="hw-status ' + (tNum>=40?'text-amber':'text-emerald') + '">الحرارة الحالية: ' + realTemp + '°C</div></div><span>' + (tNum>=40?'⚠️':'✅') + '</span></div>' +
+                '<div class="hw-item"><div><div class="hw-name">مستشعرات الماذربورد (' + sensorsCount + ')</div><div class="hw-status text-emerald">استجابة سليمة</div></div><span>✅</span></div>' +
+                '<div class="hw-item"><div><div class="hw-name">البطارية والجهد</div><div class="hw-status text-emerald">' + realLevel + '% | ' + realVoltage + 'V</div></div><span>✅</span></div>';
+            document.getElementById('issuesList').innerHTML = detectedIssues.map(function(i) {
+                return '<label class="issue-label">' +
+                    '<input type="checkbox" checked data-id="' + i.id + '" data-title="' + i.title + '" class="issue-checkbox">' +
+                    '<div>' +
+                        '<div class="issue-title">' + i.title + '</div>' +
+                        '<div class="issue-desc">' + i.desc + '</div>' +
+                        '<div class="issue-action">🔧 ' + i.action + '</div>' +
+                    '</div>' +
+                '</label>';
+            }).join('');
             document.getElementById('resultsSection').classList.remove('hidden');
             showToast('تمت قراءة بيانات هاتفك الحقيقية!');
         }
@@ -264,7 +263,7 @@ class MainActivity : AppCompatActivity() {
             const cbs = document.querySelectorAll('.issue-checkbox:checked');
             const list = document.getElementById('fixLogList');
             list.innerHTML = '';
-            cbs.forEach(cb => {
+            cbs.forEach(function(cb) {
                 const id = cb.getAttribute('data-id'), title = cb.getAttribute('data-title');
                 let btn = '';
                 if (typeof AndroidBridge !== 'undefined') {
@@ -275,7 +274,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 const li = document.createElement('li');
                 li.style.marginBottom = '8px';
-                li.innerHTML = `<strong>${title}:</strong> ${btn}`;
+                li.innerHTML = '<strong>' + title + ':</strong> ' + btn;
                 list.appendChild(li);
             });
             document.getElementById('fixLogCard').classList.remove('hidden');
