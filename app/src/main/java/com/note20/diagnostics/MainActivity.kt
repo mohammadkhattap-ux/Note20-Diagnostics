@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.BatteryManager
 import android.os.Build
@@ -16,7 +18,11 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
+import kotlin.concurrent.thread
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : AppCompatActivity() {
 
@@ -166,6 +172,59 @@ class MainActivity : AppCompatActivity() {
                 <div class="progress-track"><div id="progressBar"></div></div>
             </div>
         </section>
+
+        <!-- بطاقة اختبار اختناق المعالج الفعلي لمدة 5 دقائق -->
+        <section class="card" style="border-color: rgba(244, 63, 94, 0.35);">
+            <h2 class="section-title">🔥 اختبار اختناق المعالج الفعلي (5 دقائق)</h2>
+            <p class="section-desc">يضغط على معالج Exynos 990 بحسابات فعلية متواصلة لمدة 5 دقائق لقياس هبوط الأداء (Throttling) وارتفاع الحرارة الحقيقي.</p>
+            <div style="display:flex; gap:10px; margin-bottom:12px;">
+                <button id="startStressBtn" class="btn-apply" style="margin-top:0; background:linear-gradient(90deg,#e11d48,#f97316);" onclick="startCpuStress()">
+                    ▶ بدء اختبار 5 دقائق
+                </button>
+                <button id="stopStressBtn" class="btn-apply hidden" style="margin-top:0; background:#374151;" onclick="stopCpuStress()">
+                    ⏹ إيقاف
+                </button>
+            </div>
+            <div id="stressStatusBox" class="hidden" style="background:#0b0f19; border:1px solid #1f2937; border-radius:12px; padding:12px; font-size:12px;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                    <span>الوقت المتبقي: <strong id="stressTimeLeft" class="text-amber">05:00</strong></span>
+                    <span>الاختناق الحالي: <strong id="stressThrottleVal" class="text-emerald">0%</strong></span>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+                    <span>أعلى أداء: <strong id="stressPeakVal">--</strong></span>
+                    <span>الأداء الحالي: <strong id="stressCurrVal">--</strong></span>
+                </div>
+                <div class="progress-track"><div id="stressProgressBar" style="height:100%; width:0%; background:linear-gradient(90deg,#f97316,#e11d48); transition:width 0.3s;"></div></div>
+                <div id="stressTempLive" style="margin-top:8px; font-size:11px; color:#9ca3af;">الحرارة اللحظية: -- °C</div>
+            </div>
+        </section>
+
+        <!-- بطاقة اختبار جميع المستشعرات الفعلي لمدة 5 دقائق -->
+        <section class="card" style="border-color: rgba(16, 185, 129, 0.35);">
+            <h2 class="section-title">📡 اختبار جميع المستشعرات الفعلي (5 دقائق)</h2>
+            <p class="section-desc">يسجّل مستمعاً فعلياً على كافة مستشعرات الماذربورد (43 مستشعر) لمدة 5 دقائق لقياس استجابتها وكشف أي مؤشر محتمل لعطل في آيسيهات البوردة.</p>
+            <div style="display:flex; gap:10px; margin-bottom:12px;">
+                <button id="startSensorsBtn" class="btn-apply" style="margin-top:0; background:linear-gradient(90deg,#059669,#0284c7);" onclick="startSensorsTest()">
+                    ▶ بدء فحص المستشعرات (5 د)
+                </button>
+                <button id="stopSensorsBtn" class="btn-apply hidden" style="margin-top:0; background:#374151;" onclick="stopSensorsTest()">
+                    ⏹ إيقاف
+                </button>
+            </div>
+            <div id="sensorsStatusBox" class="hidden" style="background:#0b0f19; border:1px solid #1f2937; border-radius:12px; padding:12px; font-size:12px;">
+                <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                    <span>الوقت المتبقي: <strong id="sensorsTimeLeft" class="text-amber">05:00</strong></span>
+                    <span>المستجيبة: <strong id="sensorsActiveCount" class="text-emerald">0 / 0</strong></span>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+                    <span>إجمالي القراءات: <strong id="sensorsTotalEvents">0</strong></span>
+                    <span>حالة الآيسيهات: <strong id="sensorsIcHealth" class="text-emerald">جاري التحليل</strong></span>
+                </div>
+                <div class="progress-track"><div id="sensorsProgressBar" style="height:100%; width:0%; background:linear-gradient(90deg,#10b981,#0284c7); transition:width 0.3s;"></div></div>
+                <div id="sensorsDetailList" style="margin-top:10px; max-height:220px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;"></div>
+            </div>
+        </section>
+
         <section class="stats-grid">
             <div class="stat-card">
                 <div class="stat-emoji">🌡️</div>
@@ -291,6 +350,128 @@ class MainActivity : AppCompatActivity() {
             document.getElementById('fixLogCard').classList.remove('hidden');
             showToast('تم تجهيز أزرار التعديل بنجاح!');
         }
+
+        // متغيرات ومؤقت اختبار اختناق المعالج الفعلي (5 دقائق)
+        let stressPollTimer = null;
+        function startCpuStress() {
+            if (typeof AndroidBridge === 'undefined') {
+                showToast('هذا الاختبار الفعلي يعمل داخل تطبيق الـ APK على الهاتف.');
+                return;
+            }
+            AndroidBridge.startCpuStressTest(300);
+            document.getElementById('startStressBtn').classList.add('hidden');
+            document.getElementById('stopStressBtn').classList.remove('hidden');
+            document.getElementById('stressStatusBox').classList.remove('hidden');
+            showToast('بدأ اختبار اختناق المعالج لمدة 5 دقائق!');
+            if (stressPollTimer) clearInterval(stressPollTimer);
+            stressPollTimer = setInterval(pollStressStatus, 1000);
+        }
+        function stopCpuStress() {
+            if (typeof AndroidBridge !== 'undefined') {
+                AndroidBridge.stopCpuStressTest();
+            }
+            if (stressPollTimer) clearInterval(stressPollTimer);
+            document.getElementById('startStressBtn').classList.remove('hidden');
+            document.getElementById('stopStressBtn').classList.add('hidden');
+            showToast('تم إيقاف اختبار المعالج.');
+        }
+        function pollStressStatus() {
+            if (typeof AndroidBridge === 'undefined') return;
+            try {
+                const s = JSON.parse(AndroidBridge.getCpuStressStatus());
+                const rem = s.remainingSeconds;
+                const mm = String(Math.floor(rem / 60)).padStart(2, '0');
+                const ss = String(rem % 60).padStart(2, '0');
+                document.getElementById('stressTimeLeft').innerText = mm + ':' + ss;
+                document.getElementById('stressThrottleVal').innerText = s.throttlePct + '%';
+                document.getElementById('stressThrottleVal').className = s.throttlePct >= 15 ? 'text-rose' : (s.throttlePct >= 8 ? 'text-amber' : 'text-emerald');
+                document.getElementById('stressPeakVal').innerText = s.peakScore + ' op/s';
+                document.getElementById('stressCurrVal').innerText = s.currentScore + ' op/s';
+                const pct = Math.min(100, Math.round((s.elapsedSeconds / s.totalSeconds) * 100));
+                document.getElementById('stressProgressBar').style.width = pct + '%';
+                const bat = JSON.parse(AndroidBridge.getRealBatteryInfo());
+                document.getElementById('stressTempLive').innerText = 'الحرارة اللحظية: ' + bat.temperature.toFixed(1) + ' °C | الجهد: ' + bat.voltage.toFixed(2) + 'V';
+                document.getElementById('cpuTempVal').innerText = bat.temperature.toFixed(1) + ' °C';
+                if (!s.running && s.elapsedSeconds >= s.totalSeconds) {
+                    clearInterval(stressPollTimer);
+                    document.getElementById('startStressBtn').classList.remove('hidden');
+                    document.getElementById('stopStressBtn').classList.add('hidden');
+                    showToast('اكتمل اختبار 5 دقائق! نسبة الاختناق النهائية: ' + s.throttlePct + '%');
+                }
+            } catch (e) {}
+        }
+
+        // متغيرات ومؤقت اختبار جميع المستشعرات الفعلي (5 دقائق)
+        let sensorsPollTimer = null;
+        function startSensorsTest() {
+            if (typeof AndroidBridge === 'undefined') {
+                showToast('هذا الاختبار الفعلي يعمل داخل تطبيق الـ APK على الهاتف.');
+                return;
+            }
+            AndroidBridge.startAllSensorsTest(300);
+            document.getElementById('startSensorsBtn').classList.add('hidden');
+            document.getElementById('stopSensorsBtn').classList.remove('hidden');
+            document.getElementById('sensorsStatusBox').classList.remove('hidden');
+            showToast('بدأ فحص جميع المستشعرات لمدة 5 دقائق! حرّك الهاتف لاختبار التسارع والجيروسكوب.');
+            if (sensorsPollTimer) clearInterval(sensorsPollTimer);
+            sensorsPollTimer = setInterval(pollSensorsStatus, 1000);
+        }
+        function stopSensorsTest() {
+            if (typeof AndroidBridge !== 'undefined') {
+                AndroidBridge.stopAllSensorsTest();
+            }
+            if (sensorsPollTimer) clearInterval(sensorsPollTimer);
+            document.getElementById('startSensorsBtn').classList.remove('hidden');
+            document.getElementById('stopSensorsBtn').classList.add('hidden');
+            showToast('تم إيقاف فحص المستشعرات.');
+        }
+        function pollSensorsStatus() {
+            if (typeof AndroidBridge === 'undefined') return;
+            try {
+                const s = JSON.parse(AndroidBridge.getAllSensorsTestStatus());
+                const rem = s.remainingSeconds;
+                const mm = String(Math.floor(rem / 60)).padStart(2, '0');
+                const ss = String(rem % 60).padStart(2, '0');
+                document.getElementById('sensorsTimeLeft').innerText = mm + ':' + ss;
+                document.getElementById('sensorsActiveCount').innerText = s.activeSensors + ' / ' + s.totalSensors;
+                document.getElementById('sensorsTotalEvents').innerText = s.totalEvents;
+                const pct = Math.min(100, Math.round((s.elapsedSeconds / s.totalSeconds) * 100));
+                document.getElementById('sensorsProgressBar').style.width = pct + '%';
+
+                const ratio = s.totalSensors > 0 ? (s.activeSensors / s.totalSensors) : 0;
+                const healthEl = document.getElementById('sensorsIcHealth');
+                if (s.elapsedSeconds < 5) {
+                    healthEl.innerText = 'جاري الرصد...';
+                    healthEl.className = 'text-amber';
+                } else if (ratio >= 0.7) {
+                    healthEl.innerText = 'سليمة ومستقرة';
+                    healthEl.className = 'text-emerald';
+                } else if (ratio >= 0.4) {
+                    healthEl.innerText = 'تحذير: بعض المستشعرات خامدة';
+                    healthEl.className = 'text-amber';
+                } else {
+                    healthEl.innerText = 'اشتباه خلل في مسار/آيسي البوردة';
+                    healthEl.className = 'text-rose';
+                }
+
+                const listEl = document.getElementById('sensorsDetailList');
+                listEl.innerHTML = s.sensors.map(function(item) {
+                    const icon = item.events >= 5 ? '✅' : (item.events > 0 ? '⚠️' : '❌');
+                    const color = item.events >= 5 ? '#34d399' : (item.events > 0 ? '#fbbf24' : '#fb7185');
+                    return '<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; background:#111827; border:1px solid #1f2937; border-radius:8px; font-size:11px;">' +
+                        '<span style="color:#e5e7eb; max-width:65%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + icon + ' ' + item.name + '</span>' +
+                        '<span style="color:' + color + '; font-weight:700;">' + item.events + ' قراءة</span>' +
+                    '</div>';
+                }).join('');
+
+                if (!s.running && s.elapsedSeconds >= s.totalSeconds) {
+                    clearInterval(sensorsPollTimer);
+                    document.getElementById('startSensorsBtn').classList.remove('hidden');
+                    document.getElementById('stopSensorsBtn').classList.add('hidden');
+                    showToast('اكتمل فحص المستشعرات! المستجيبة: ' + s.activeSensors + ' من ' + s.totalSensors);
+                }
+            } catch (e) {}
+        }
     </script>
 </body>
 </html>
@@ -298,6 +479,157 @@ class MainActivity : AppCompatActivity() {
     }
 
     class AndroidBridge(private val context: Context) {
+
+        @Volatile private var stressRunning = false
+        @Volatile private var stressElapsed = 0
+        @Volatile private var stressTotal = 300
+        @Volatile private var stressPeakScore = 0L
+        @Volatile private var stressCurrentScore = 0L
+        @Volatile private var stressThrottlePct = 0
+
+        // متغيرات اختبار جميع المستشعرات الفعلي لمدة 5 دقائق
+        private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        private var sensorListener: SensorEventListener? = null
+        private var allSensorsList: List<Sensor> = emptyList()
+        private val sensorEventCounts = ConcurrentHashMap<String, AtomicInteger>()
+        @Volatile private var sensorsTestRunning = false
+        @Volatile private var sensorsElapsed = 0
+        @Volatile private var sensorsTotal = 300
+        @Volatile private var sensorsTotalEvents = 0
+
+        @JavascriptInterface
+        fun startAllSensorsTest(durationSeconds: Int) {
+            if (sensorsTestRunning) return
+            sensorsTestRunning = true
+            sensorsElapsed = 0
+            sensorsTotal = durationSeconds
+            sensorsTotalEvents = 0
+            sensorEventCounts.clear()
+
+            allSensorsList = sensorManager.getSensorList(Sensor.TYPE_ALL)
+            for (s in allSensorsList) {
+                sensorEventCounts[s.name] = AtomicInteger(0)
+            }
+
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent?) {
+                    if (!sensorsTestRunning || event?.sensor == null) return
+                    sensorEventCounts[event.sensor.name]?.incrementAndGet()
+                    sensorsTotalEvents++
+                }
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+            }
+            sensorListener = listener
+
+            for (s in allSensorsList) {
+                try {
+                    sensorManager.registerListener(listener, s, SensorManager.SENSOR_DELAY_NORMAL)
+                } catch (_: Exception) {}
+            }
+
+            thread(start = true, name = "AllSensorsTestThread") {
+                val startTime = System.currentTimeMillis()
+                while (sensorsTestRunning && sensorsElapsed < sensorsTotal) {
+                    try {
+                        Thread.sleep(500L)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                    sensorsElapsed = ((System.currentTimeMillis() - startTime) / 1000L).toInt()
+                }
+                stopAllSensorsTest()
+            }
+        }
+
+        @JavascriptInterface
+        fun stopAllSensorsTest() {
+            sensorsTestRunning = false
+            sensorListener?.let {
+                try {
+                    sensorManager.unregisterListener(it)
+                } catch (_: Exception) {}
+            }
+            sensorListener = null
+        }
+
+        @JavascriptInterface
+        fun getAllSensorsTestStatus(): String {
+            val json = JSONObject()
+            json.put("running", sensorsTestRunning)
+            json.put("elapsedSeconds", sensorsElapsed)
+            json.put("totalSeconds", sensorsTotal)
+            val rem = sensorsTotal - sensorsElapsed
+            json.put("remainingSeconds", if (rem < 0) 0 else rem)
+            json.put("totalSensors", allSensorsList.size)
+            json.put("totalEvents", sensorsTotalEvents)
+
+            val arr = org.json.JSONArray()
+            var activeCount = 0
+            for (s in allSensorsList) {
+                val count = sensorEventCounts[s.name]?.get() ?: 0
+                if (count > 0) activeCount++
+                val obj = JSONObject()
+                obj.put("name", s.name)
+                obj.put("events", count)
+                arr.put(obj)
+            }
+            json.put("activeSensors", activeCount)
+            json.put("sensors", arr)
+            return json.toString()
+        }
+
+        @JavascriptInterface
+        fun startCpuStressTest(durationSeconds: Int) {
+            if (stressRunning) return
+            stressRunning = true
+            stressElapsed = 0
+            stressTotal = durationSeconds
+            stressPeakScore = 0L
+            stressCurrentScore = 0L
+            stressThrottlePct = 0
+
+            thread(start = true, name = "CPUStressThread") {
+                val startTime = System.currentTimeMillis()
+                while (stressRunning && stressElapsed < stressTotal) {
+                    val secStart = System.currentTimeMillis()
+                    var ops = 0L
+                    var acc = 0.0
+                    while (stressRunning && (System.currentTimeMillis() - secStart) < 1000L) {
+                        for (i in 1..25000) {
+                            acc += sqrt((i * 1.337) + acc % 7.0)
+                        }
+                        ops += 25L
+                    }
+                    stressCurrentScore = ops
+                    if (ops > stressPeakScore) stressPeakScore = ops
+                    if (stressPeakScore > 0L) {
+                        val drop = ((stressPeakScore - stressCurrentScore) * 100.0 / stressPeakScore).roundToInt()
+                        stressThrottlePct = if (drop < 0) 0 else drop
+                    }
+                    stressElapsed = ((System.currentTimeMillis() - startTime) / 1000L).toInt()
+                }
+                stressRunning = false
+            }
+        }
+
+        @JavascriptInterface
+        fun stopCpuStressTest() {
+            stressRunning = false
+        }
+
+        @JavascriptInterface
+        fun getCpuStressStatus(): String {
+            val json = JSONObject()
+            json.put("running", stressRunning)
+            json.put("elapsedSeconds", stressElapsed)
+            json.put("totalSeconds", stressTotal)
+            val rem = stressTotal - stressElapsed
+            json.put("remainingSeconds", if (rem < 0) 0 else rem)
+            json.put("peakScore", stressPeakScore)
+            json.put("currentScore", stressCurrentScore)
+            json.put("throttlePct", stressThrottlePct)
+            return json.toString()
+        }
 
         @JavascriptInterface
         fun getRealBatteryInfo(): String {
