@@ -138,14 +138,22 @@ class MainActivity : AppCompatActivity() {
             font-size: 13px; font-weight: 700; margin-top: 8px;
         }
         .btn-mini {
-            margin-right: 6px; padding: 4px 10px; border: none; border-radius: 8px;
+            margin-right: 4px; padding: 4px 8px; border: none; border-radius: 8px;
             background: #2563eb; color: #fff; font-size: 11px; font-weight: 600;
+        }
+        .btn-ignore {
+            padding: 4px 8px; border: 1px solid #374151; border-radius: 8px;
+            background: #1f2937; color: #d1d5db; font-size: 10px; font-weight: 600;
+        }
+        .note-box {
+            background: rgba(59,130,246,0.1); border: 1px solid rgba(59,130,246,0.3);
+            border-radius: 10px; padding: 8px 10px; font-size: 11px; color: #bfdbfe; margin-bottom: 10px;
         }
         #toast {
             position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
             background: #1f2937; border: 1px solid #374151; color: #fff;
             padding: 10px 16px; border-radius: 12px; font-size: 12px; font-weight: 600;
-            opacity: 0; pointer-events: none; transition: opacity 0.25s;
+            opacity: 0; pointer-events: none; transition: opacity 0.25s; z-index: 100;
         }
         #toast.show { opacity: 1; }
     </style>
@@ -206,7 +214,7 @@ class MainActivity : AppCompatActivity() {
         <!-- بطاقة اختبار جميع المستشعرات الفعلي لمدة 5 دقائق -->
         <section class="card" style="border-color: rgba(16, 185, 129, 0.35);">
             <h2 class="section-title">📡 اختبار جميع المستشعرات الفعلي (5 دقائق)</h2>
-            <p class="section-desc">يسجّل مستمعاً فعلياً على كافة مستشعرات الماذربورد (43 مستشعر) لمدة 5 دقائق لقياس استجابتها وكشف أي مؤشر محتمل لعطل في آيسيهات البوردة.</p>
+            <p class="section-desc">يسجّل مستمعاً فعلياً على كافة مستشعرات الماذربورد (43 مستشعر) لقياس استجابتها وتصنيف الخاملة منها وبيان السبب أو احتمال العطل.</p>
             <div style="display:flex; gap:10px; margin-bottom:12px;">
                 <button id="startSensorsBtn" class="btn-apply" style="margin-top:0; background:linear-gradient(90deg,#059669,#0284c7);" onclick="startSensorsTest()">
                     ▶ بدء فحص المستشعرات (5 د)
@@ -224,8 +232,9 @@ class MainActivity : AppCompatActivity() {
                     <span>إجمالي القراءات: <strong id="sensorsTotalEvents">0</strong></span>
                     <span>حالة الآيسيهات: <strong id="sensorsIcHealth" class="text-emerald">جاري التحليل</strong></span>
                 </div>
+                <div id="sensorsSummaryBreakdown" style="font-size:11px; color:#9ca3af; margin-bottom:8px;"></div>
                 <div class="progress-track"><div id="sensorsProgressBar" style="height:100%; width:0%; background:linear-gradient(90deg,#10b981,#0284c7); transition:width 0.3s;"></div></div>
-                <div id="sensorsDetailList" style="margin-top:10px; max-height:220px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;"></div>
+                <div id="sensorsDetailList" style="margin-top:10px; max-height:260px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;"></div>
             </div>
         </section>
 
@@ -259,12 +268,19 @@ class MainActivity : AppCompatActivity() {
             </div>
             <div class="card">
                 <h2 class="section-title">⚙️ فحص إعدادات الجهاز والبرامج المثبتة</h2>
-                <p class="section-desc">يقرأ الإعدادات الفعلية للنظام وصلاحيات التطبيقات المثبتة لاقتراح تحسينات تقليل السخونة واستنزاف البطارية:</p>
-                <button class="btn-apply" style="margin-top:0; margin-bottom:12px; background:linear-gradient(90deg,#2563eb,#4f46e5);" onclick="scanSystemAndApps()">
-                    🔍 فحص الإعدادات والبرامج الآن
-                </button>
+                <div class="note-box">
+                    ℹ️ <strong>ملاحظة هامة:</strong> يرصد الفحص الصلاحيات <em>المعلنة</em> القادرة على استنزاف البطارية. إذا وجدت التطبيق <strong>مقيداً</strong> بالفعل في إعدادات البطارية، فاضغط على زر <strong>«تجاهل»</strong> لإخفائه من القائمة.
+                </div>
+                <div style="display:flex; gap:8px; margin-bottom:12px;">
+                    <button class="btn-apply" style="margin-top:0; background:linear-gradient(90deg,#2563eb,#4f46e5);" onclick="scanSystemAndApps()">
+                        🔍 فحص الإعدادات والبرامج
+                    </button>
+                    <button class="btn-ignore" style="white-space:nowrap;" onclick="resetIgnoredApps()">
+                        إعادة إظهار المتجاهلة
+                    </button>
+                </div>
                 <div id="sysSettingsReport" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
-                <div id="appsAuditList" style="display:flex; flex-direction:column; gap:8px; max-height:260px; overflow-y:auto;"></div>
+                <div id="appsAuditList" style="display:flex; flex-direction:column; gap:8px; max-height:280px; overflow-y:auto;"></div>
             </div>
             <div id="fixLogCard" class="card hidden">
                 <h3 class="section-title text-emerald">✔️ سجل التنفيذ:</h3>
@@ -279,6 +295,26 @@ class MainActivity : AppCompatActivity() {
             t.innerText = msg; t.classList.add('show');
             setTimeout(() => t.classList.remove('show'), 2500);
         }
+
+        function getIgnoredApps() {
+            try { return JSON.parse(localStorage.getItem('ignored_apps') || '[]'); } catch (e) { return []; }
+        }
+        function ignoreApp(pkg) {
+            const list = getIgnoredApps();
+            if (!list.includes(pkg)) {
+                list.push(pkg);
+                localStorage.setItem('ignored_apps', JSON.stringify(list));
+            }
+            const el = document.getElementById('app-row-' + pkg.replace(/\./g, '_'));
+            if (el) el.remove();
+            showToast('تمت المراجعة وإخفاء التطبيق من القائمة.');
+        }
+        function resetIgnoredApps() {
+            localStorage.removeItem('ignored_apps');
+            showToast('تمت إعادة ضبط قائمة التطبيقات المتجاهلة.');
+            scanSystemAndApps();
+        }
+
         function startDeepScan() {
             document.getElementById('progressContainer').classList.remove('hidden');
             document.getElementById('resultsSection').classList.add('hidden');
@@ -405,19 +441,27 @@ class MainActivity : AppCompatActivity() {
                     '</div>';
                 }).join('');
 
-                const apps = JSON.parse(AndroidBridge.getInstalledAppsAudit());
+                const ignored = getIgnoredApps();
+                const allApps = JSON.parse(AndroidBridge.getInstalledAppsAudit());
+                const apps = allApps.filter(function(a) { return !ignored.includes(a.pkg); });
                 const appsEl = document.getElementById('appsAuditList');
                 if (apps.length === 0) {
-                    appsEl.innerHTML = '<div class="hw-status text-emerald">لم يتم رصد تطبيقات مستنزفة بشكل ملحوظ.</div>';
+                    appsEl.innerHTML = '<div class="hw-status text-emerald">لا توجد تطبيقات متبقية تحتاج لمراجعة (المتجاهلة: ' + ignored.length + ').</div>';
                 } else {
-                    appsEl.innerHTML = '<div style="font-size:12px; font-weight:700; color:#fbbf24; margin-bottom:4px;">برامج مثبتة يُنصح بمراجعة إعداداتها (' + apps.length + '):</div>' +
+                    appsEl.innerHTML = '<div style="font-size:12px; font-weight:700; color:#fbbf24; margin-bottom:4px;">برامج تحتاج مراجعة (' + apps.length + ') | متجاهلة (' + ignored.length + '):</div>' +
                         apps.map(function(a) {
-                            return '<div class="hw-item">' +
-                                '<div style="max-width:68%;">' +
-                                    '<div class="hw-name" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + a.label + '</div>' +
-                                    '<div class="hw-status text-amber">' + a.reason + '</div>' +
+                            const rowId = 'app-row-' + a.pkg.replace(/\./g, '_');
+                            return '<div id="' + rowId + '" class="hw-item" style="flex-direction:column; align-items:stretch; gap:6px;">' +
+                                '<div style="display:flex; justify-content:space-between; align-items:center;">' +
+                                    '<div style="max-width:65%;">' +
+                                        '<div class="hw-name" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + a.label + '</div>' +
+                                        '<div class="hw-status text-amber">' + a.reason + '</div>' +
+                                    '</div>' +
+                                    '<div style="display:flex; gap:4px;">' +
+                                        '<button class="btn-mini" onclick="AndroidBridge.openAppDetails(\'' + a.pkg + '\')">فتح</button>' +
+                                        '<button class="btn-ignore" onclick="ignoreApp(\'' + a.pkg + '\')">تجاهل</button>' +
+                                    '</div>' +
                                 '</div>' +
-                                '<button class="btn-mini" onclick="AndroidBridge.openAppDetails(\'' + a.pkg + '\')">فتح الإعدادات</button>' +
                             '</div>';
                         }).join('');
                 }
@@ -427,7 +471,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // متغيرات ومؤقت اختبار اختناق المعالج الفعلي (5 دقائق)
+        // اختبار اختناق المعالج الفعلي (5 دقائق)
         let stressPollTimer = null;
         function startCpuStress() {
             if (typeof AndroidBridge === 'undefined') {
@@ -443,9 +487,7 @@ class MainActivity : AppCompatActivity() {
             stressPollTimer = setInterval(pollStressStatus, 1000);
         }
         function stopCpuStress() {
-            if (typeof AndroidBridge !== 'undefined') {
-                AndroidBridge.stopCpuStressTest();
-            }
+            if (typeof AndroidBridge !== 'undefined') AndroidBridge.stopCpuStressTest();
             if (stressPollTimer) clearInterval(stressPollTimer);
             document.getElementById('startStressBtn').classList.remove('hidden');
             document.getElementById('stopStressBtn').classList.add('hidden');
@@ -477,7 +519,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e) {}
         }
 
-        // متغيرات ومؤقت اختبار جميع المستشعرات الفعلي (5 دقائق)
+        // اختبار جميع المستشعرات الفعلي (5 دقائق) مع بيان سبب الخمول أو الأخطاء
         let sensorsPollTimer = null;
         function startSensorsTest() {
             if (typeof AndroidBridge === 'undefined') {
@@ -488,14 +530,12 @@ class MainActivity : AppCompatActivity() {
             document.getElementById('startSensorsBtn').classList.add('hidden');
             document.getElementById('stopSensorsBtn').classList.remove('hidden');
             document.getElementById('sensorsStatusBox').classList.remove('hidden');
-            showToast('بدأ فحص جميع المستشعرات لمدة 5 دقائق! حرّك الهاتف لاختبار التسارع والجيروسكوب.');
+            showToast('بدأ فحص جميع المستشعرات لمدة 5 دقائق!');
             if (sensorsPollTimer) clearInterval(sensorsPollTimer);
             sensorsPollTimer = setInterval(pollSensorsStatus, 1000);
         }
         function stopSensorsTest() {
-            if (typeof AndroidBridge !== 'undefined') {
-                AndroidBridge.stopAllSensorsTest();
-            }
+            if (typeof AndroidBridge !== 'undefined') AndroidBridge.stopAllSensorsTest();
             if (sensorsPollTimer) clearInterval(sensorsPollTimer);
             document.getElementById('startSensorsBtn').classList.remove('hidden');
             document.getElementById('stopSensorsBtn').classList.add('hidden');
@@ -514,29 +554,32 @@ class MainActivity : AppCompatActivity() {
                 const pct = Math.min(100, Math.round((s.elapsedSeconds / s.totalSeconds) * 100));
                 document.getElementById('sensorsProgressBar').style.width = pct + '%';
 
-                const ratio = s.totalSensors > 0 ? (s.activeSensors / s.totalSensors) : 0;
+                document.getElementById('sensorsSummaryBreakdown').innerText =
+                    '✅ مستجيبة: ' + s.activeSensors + ' | 💤 خاملة (طبيعية/حدثية): ' + s.normalIdleCount + ' | ❌ أخطاء/اشتباه: ' + s.errorCount;
+
                 const healthEl = document.getElementById('sensorsIcHealth');
                 if (s.elapsedSeconds < 5) {
                     healthEl.innerText = 'جاري الرصد...';
                     healthEl.className = 'text-amber';
-                } else if (ratio >= 0.7) {
-                    healthEl.innerText = 'سليمة ومستقرة';
+                } else if (s.errorCount === 0) {
+                    healthEl.innerText = 'سليمة (لا أخطاء)';
                     healthEl.className = 'text-emerald';
-                } else if (ratio >= 0.4) {
-                    healthEl.innerText = 'تحذير: بعض المستشعرات خامدة';
-                    healthEl.className = 'text-amber';
                 } else {
-                    healthEl.innerText = 'اشتباه خلل في مسار/آيسي البوردة';
+                    healthEl.innerText = 'مراجعة ' + s.errorCount + ' مستشعر';
                     healthEl.className = 'text-rose';
                 }
 
                 const listEl = document.getElementById('sensorsDetailList');
                 listEl.innerHTML = s.sensors.map(function(item) {
-                    const icon = item.events >= 5 ? '✅' : (item.events > 0 ? '⚠️' : '❌');
-                    const color = item.events >= 5 ? '#34d399' : (item.events > 0 ? '#fbbf24' : '#fb7185');
-                    return '<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; background:#111827; border:1px solid #1f2937; border-radius:8px; font-size:11px;">' +
-                        '<span style="color:#e5e7eb; max-width:65%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + icon + ' ' + item.name + '</span>' +
-                        '<span style="color:' + color + '; font-weight:700;">' + item.events + ' قراءة</span>' +
+                    let icon = '✅', color = '#34d399';
+                    if (item.status === 'IDLE_NORMAL') { icon = '💤'; color = '#fbbf24'; }
+                    else if (item.status === 'ERROR') { icon = '❌'; color = '#fb7185'; }
+                    return '<div style="padding:7px 9px; background:#111827; border:1px solid #1f2937; border-radius:8px; font-size:11px;">' +
+                        '<div style="display:flex; justify-content:space-between; align-items:center;">' +
+                            '<span style="color:#e5e7eb; max-width:68%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + icon + ' ' + item.name + '</span>' +
+                            '<span style="color:' + color + '; font-weight:700;">' + item.events + ' قراءة</span>' +
+                        '</div>' +
+                        (item.note ? '<div style="color:#9ca3af; font-size:10px; margin-top:3px;">' + item.note + '</div>' : '') +
                     '</div>';
                 }).join('');
 
@@ -544,7 +587,7 @@ class MainActivity : AppCompatActivity() {
                     clearInterval(sensorsPollTimer);
                     document.getElementById('startSensorsBtn').classList.remove('hidden');
                     document.getElementById('stopSensorsBtn').classList.add('hidden');
-                    showToast('اكتمل فحص المستشعرات! المستجيبة: ' + s.activeSensors + ' من ' + s.totalSensors);
+                    showToast('اكتمل فحص المستشعرات! أخطاء/اشتباه: ' + s.errorCount);
                 }
             } catch (e) {}
         }
@@ -563,15 +606,38 @@ class MainActivity : AppCompatActivity() {
         @Volatile private var stressCurrentScore = 0L
         @Volatile private var stressThrottlePct = 0
 
-        // متغيرات اختبار جميع المستشعرات الفعلي لمدة 5 دقائق
         private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
         private var sensorListener: SensorEventListener? = null
         private var allSensorsList: List<Sensor> = emptyList()
         private val sensorEventCounts = ConcurrentHashMap<String, AtomicInteger>()
+        private val sensorRegisterFailed = ConcurrentHashMap<String, Boolean>()
         @Volatile private var sensorsTestRunning = false
         @Volatile private var sensorsElapsed = 0
         @Volatile private var sensorsTotal = 300
         @Volatile private var sensorsTotalEvents = 0
+
+        private fun classifyIdleReason(sensor: Sensor, regFailed: Boolean): Pair<String, String> {
+            if (regFailed) {
+                return Pair("ERROR", "فشل تسجيل المستمع — قد يكون مقيداً من النظام أو به عطل.")
+            }
+            val n = sensor.name.lowercase()
+            return when {
+                n.contains("step") || n.contains("pedometer") ->
+                    Pair("IDLE_NORMAL", "خامل طبيعياً: مستشعر عدّ خطوات لا يرسل بيانات إلا أثناء المشي.")
+                n.contains("significant") || n.contains("tilt") || n.contains("pick") || n.contains("wakeup") || n.contains("motion") || n.contains("wrist") || n.contains("glance") ->
+                    Pair("IDLE_NORMAL", "خامل طبيعياً: مستشعر حدثي (Trigger) يعمل فقط عند حركة أو رفع الهاتف.")
+                n.contains("proximity") || n.contains("grip") || n.contains("palm") || n.contains("hover") || n.contains("ear") ->
+                    Pair("IDLE_NORMAL", "خامل طبيعياً: يعمل فقط عند اقتراب اليد أو الجسم من الشاشة/الجوانب.")
+                n.contains("light") || n.contains("lux") || n.contains("rgb") || n.contains("hall") || n.contains("flip") ->
+                    Pair("IDLE_NORMAL", "خامل طبيعياً: يحتاج تغيّراً في الإضاءة أو وجود غطاء مغناطيسي.")
+                n.contains("pressure") || n.contains("barometer") || n.contains("temp") || n.contains("humid") ->
+                    Pair("IDLE_NORMAL", "خامل طبيعياً: يستجيب لتغيّر الضغط الجوي أو البيئة المحيطة.")
+                sensor.reportingMode == Sensor.REPORTING_MODE_ONE_SHOT || sensor.reportingMode == Sensor.REPORTING_MODE_SPECIAL_TRIGGER ->
+                    Pair("IDLE_NORMAL", "خامل طبيعياً: يعمل بوضع الاستجابة لحدث خاص (One-Shot/Trigger).")
+                else ->
+                    Pair("ERROR", "لم يرسل أي قراءة: قد يحتاج حركة مستمرة أو يوجد اشتباه بخلل في مساره/آيسي البوردة.")
+            }
+        }
 
         @JavascriptInterface
         fun startAllSensorsTest(durationSeconds: Int) {
@@ -581,6 +647,7 @@ class MainActivity : AppCompatActivity() {
             sensorsTotal = durationSeconds
             sensorsTotalEvents = 0
             sensorEventCounts.clear()
+            sensorRegisterFailed.clear()
 
             allSensorsList = sensorManager.getSensorList(Sensor.TYPE_ALL)
             for (s in allSensorsList) {
@@ -599,8 +666,11 @@ class MainActivity : AppCompatActivity() {
 
             for (s in allSensorsList) {
                 try {
-                    sensorManager.registerListener(listener, s, SensorManager.SENSOR_DELAY_NORMAL)
-                } catch (_: Exception) {}
+                    val ok = sensorManager.registerListener(listener, s, SensorManager.SENSOR_DELAY_NORMAL)
+                    if (!ok) sensorRegisterFailed[s.name] = true
+                } catch (_: Exception) {
+                    sensorRegisterFailed[s.name] = true
+                }
             }
 
             thread(start = true, name = "AllSensorsTestThread") {
@@ -621,9 +691,7 @@ class MainActivity : AppCompatActivity() {
         fun stopAllSensorsTest() {
             sensorsTestRunning = false
             sensorListener?.let {
-                try {
-                    sensorManager.unregisterListener(it)
-                } catch (_: Exception) {}
+                try { sensorManager.unregisterListener(it) } catch (_: Exception) {}
             }
             sensorListener = null
         }
@@ -641,15 +709,31 @@ class MainActivity : AppCompatActivity() {
 
             val arr = org.json.JSONArray()
             var activeCount = 0
+            var normalIdleCount = 0
+            var errorCount = 0
+
             for (s in allSensorsList) {
                 val count = sensorEventCounts[s.name]?.get() ?: 0
-                if (count > 0) activeCount++
                 val obj = JSONObject()
                 obj.put("name", s.name)
                 obj.put("events", count)
+
+                if (count > 0) {
+                    activeCount++
+                    obj.put("status", "ACTIVE")
+                    obj.put("note", "يعمل ويستجيب بشكل سليم.")
+                } else {
+                    val regFailed = sensorRegisterFailed[s.name] == true
+                    val (status, reason) = classifyIdleReason(s, regFailed)
+                    obj.put("status", status)
+                    obj.put("note", reason)
+                    if (status == "ERROR") errorCount++ else normalIdleCount++
+                }
                 arr.put(obj)
             }
             json.put("activeSensors", activeCount)
+            json.put("normalIdleCount", normalIdleCount)
+            json.put("errorCount", errorCount)
             json.put("sensors", arr)
             return json.toString()
         }
