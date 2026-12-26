@@ -1,7 +1,7 @@
-<!-- ... existing code ... -->
-<!-- صلاحية ضرورية لقراءة وفحص كافة التطبيقات المثبتة على أندرويد 11/12/13 -->
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+​<uses-permission android:name="android.permission.INTERNET" />
 <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-<!-- صلاحيات الخدمة الخلفية الدائمة والإشعارات -->
 <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -19,8 +19,7 @@ android:screenOrientation="portrait">
 <category android:name="android.intent.category.LAUNCHER" />
 </intent-filter>
 </activity>
-​<!-- خدمة مراقبة البطارية الدائمة بأقل استهلاك للطاقة -->
-<service
+​<service
 android:name=".BatteryMonitorService"
 android:enabled="true"
 android:exported="false" />
