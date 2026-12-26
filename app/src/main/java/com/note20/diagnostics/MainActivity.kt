@@ -12,6 +12,10 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.PowerManager
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
@@ -253,6 +257,15 @@ class MainActivity : AppCompatActivity() {
                 <div id="issuesList"></div>
                 <button id="applyFixesBtn" class="btn-apply" onclick="applyApprovedFixes()">✅ تمكين البرنامج من إجراء التعديلات</button>
             </div>
+            <div class="card">
+                <h2 class="section-title">⚙️ فحص إعدادات الجهاز والبرامج المثبتة</h2>
+                <p class="section-desc">يقرأ الإعدادات الفعلية للنظام وصلاحيات التطبيقات المثبتة لاقتراح تحسينات تقليل السخونة واستنزاف البطارية:</p>
+                <button class="btn-apply" style="margin-top:0; margin-bottom:12px; background:linear-gradient(90deg,#2563eb,#4f46e5);" onclick="scanSystemAndApps()">
+                    🔍 فحص الإعدادات والبرامج الآن
+                </button>
+                <div id="sysSettingsReport" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
+                <div id="appsAuditList" style="display:flex; flex-direction:column; gap:8px; max-height:260px; overflow-y:auto;"></div>
+            </div>
             <div id="fixLogCard" class="card hidden">
                 <h3 class="section-title text-emerald">✔️ سجل التنفيذ:</h3>
                 <ul id="fixLogList" style="padding-right:18px; font-size:12px;"></ul>
@@ -349,6 +362,69 @@ class MainActivity : AppCompatActivity() {
             });
             document.getElementById('fixLogCard').classList.remove('hidden');
             showToast('تم تجهيز أزرار التعديل بنجاح!');
+        }
+
+        function scanSystemAndApps() {
+            if (typeof AndroidBridge === 'undefined') {
+                showToast('هذا الفحص الفعلي يعمل داخل تطبيق الـ APK على الهاتف.');
+                return;
+            }
+            try {
+                const sys = JSON.parse(AndroidBridge.getRealSystemSettings());
+                const sysEl = document.getElementById('sysSettingsReport');
+                const items = [
+                    {
+                        name: 'وضع توفير الطاقة',
+                        val: sys.powerSave ? 'مفعّل' : 'غير مفعّل',
+                        ok: sys.powerSave,
+                        tip: sys.powerSave ? 'ممتاز لتقليل سخونة المعالج.' : 'يُنصح بتفعيله عند الحاجة لتقليل الاستهلاك.',
+                        btn: '<button class="btn-mini" onclick="AndroidBridge.openBatterySettings()">تعديل</button>'
+                    },
+                    {
+                        name: 'السطوع التلقائي ومستوى الإضاءة',
+                        val: (sys.autoBrightness ? 'تلقائي' : 'يدوي') + ' (' + sys.brightnessPct + '%)',
+                        ok: sys.brightnessPct <= 70,
+                        tip: sys.brightnessPct > 70 ? 'السطوع المرتفع يرفع حرارة الشاشة والبطارية.' : 'مستوى الإضاءة جيد ومعتدل.',
+                        btn: '<button class="btn-mini" onclick="AndroidBridge.openDisplaySettings()">تعديل</button>'
+                    },
+                    {
+                        name: 'مهلة إطفاء الشاشة',
+                        val: sys.screenTimeoutSec + ' ثانية',
+                        ok: sys.screenTimeoutSec <= 60,
+                        tip: sys.screenTimeoutSec > 60 ? 'يُفضل ضبطها على 30 أو 60 ثانية لتوفير البطارية.' : 'المهلة مثالية وموفرة للطاقة.',
+                        btn: '<button class="btn-mini" onclick="AndroidBridge.openDisplaySettings()">تعديل</button>'
+                    }
+                ];
+                sysEl.innerHTML = items.map(function(i) {
+                    return '<div class="hw-item" style="flex-direction:column; align-items:stretch; gap:6px;">' +
+                        '<div style="display:flex; justify-content:space-between; align-items:center;">' +
+                            '<span class="hw-name">' + (i.ok ? '✅ ' : '⚠️ ') + i.name + ': ' + i.val + '</span>' +
+                            i.btn +
+                        '</div>' +
+                        '<div class="hw-status" style="color:#9ca3af;">' + i.tip + '</div>' +
+                    '</div>';
+                }).join('');
+
+                const apps = JSON.parse(AndroidBridge.getInstalledAppsAudit());
+                const appsEl = document.getElementById('appsAuditList');
+                if (apps.length === 0) {
+                    appsEl.innerHTML = '<div class="hw-status text-emerald">لم يتم رصد تطبيقات مستنزفة بشكل ملحوظ.</div>';
+                } else {
+                    appsEl.innerHTML = '<div style="font-size:12px; font-weight:700; color:#fbbf24; margin-bottom:4px;">برامج مثبتة يُنصح بمراجعة إعداداتها (' + apps.length + '):</div>' +
+                        apps.map(function(a) {
+                            return '<div class="hw-item">' +
+                                '<div style="max-width:68%;">' +
+                                    '<div class="hw-name" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + a.label + '</div>' +
+                                    '<div class="hw-status text-amber">' + a.reason + '</div>' +
+                                '</div>' +
+                                '<button class="btn-mini" onclick="AndroidBridge.openAppDetails(\'' + a.pkg + '\')">فتح الإعدادات</button>' +
+                            '</div>';
+                        }).join('');
+                }
+                showToast('تم فحص إعدادات الجهاز والبرامج المثبتة بنجاح!');
+            } catch (e) {
+                showToast('حدث خطأ أثناء قراءة الإعدادات.');
+            }
         }
 
         // متغيرات ومؤقت اختبار اختناق المعالج الفعلي (5 دقائق)
@@ -687,6 +763,75 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun openAppsSettings() {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_SETTINGS).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK })
+        }
+
+        @JavascriptInterface
+        fun getRealSystemSettings(): String {
+            val json = JSONObject()
+            val cr = context.contentResolver
+            val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            json.put("powerSave", powerManager.isPowerSaveMode)
+
+            val mode = try {
+                Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, 0)
+            } catch (_: Exception) { 0 }
+            json.put("autoBrightness", mode == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC)
+
+            val brightness = try {
+                Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, 128)
+            } catch (_: Exception) { 128 }
+            val pct = ((brightness / 255.0) * 100.0).roundToInt()
+            json.put("brightnessPct", if (pct < 0) 0 else if (pct > 100) 100 else pct)
+
+            val timeoutMs = try {
+                Settings.System.getInt(cr, Settings.System.SCREEN_OFF_TIMEOUT, 30000)
+            } catch (_: Exception) { 30000 }
+            json.put("screenTimeoutSec", timeoutMs / 1000)
+            return json.toString()
+        }
+
+        @JavascriptInterface
+        fun getInstalledAppsAudit(): String {
+            val arr = org.json.JSONArray()
+            val pm = context.packageManager
+            val packages = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+            for (pkgInfo in packages) {
+                val appInfo = pkgInfo.applicationInfo ?: continue
+                if ((appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0) continue
+                if (pkgInfo.packageName == context.packageName) continue
+                val perms = pkgInfo.requestedPermissions ?: continue
+                val reasons = mutableListOf<String>()
+                if (perms.contains("android.permission.ACCESS_BACKGROUND_LOCATION")) {
+                    reasons.add("موقع بالخلفية")
+                }
+                if (perms.contains("android.permission.RECEIVE_BOOT_COMPLETED")) {
+                    reasons.add("تشغيل تلقائي")
+                }
+                if (perms.contains("android.permission.WAKE_LOCK")) {
+                    reasons.add("منع سكون المعالج")
+                }
+                if (reasons.isNotEmpty()) {
+                    val obj = JSONObject()
+                    obj.put("label", appInfo.loadLabel(pm).toString())
+                    obj.put("pkg", pkgInfo.packageName)
+                    obj.put("reason", reasons.joinToString(" • "))
+                    arr.put(obj)
+                }
+            }
+            return arr.toString()
+        }
+
+        @JavascriptInterface
+        fun openAppDetails(packageName: String) {
+            try {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                context.startActivity(intent)
+            } catch (_: Exception) {
+                openAppsSettings()
+            }
         }
     }
 }
