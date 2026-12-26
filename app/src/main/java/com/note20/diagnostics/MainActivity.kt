@@ -255,6 +255,51 @@ class MainActivity : AppCompatActivity() {
                 <div id="refreshRateVal" class="stat-value">-- Hz</div>
             </div>
         </section>
+
+        <!-- بطاقة قياسات البطارية المتقدمة (مباشرة مثل AccuBattery) -->
+        <section class="card" style="border-color: rgba(16, 185, 129, 0.35);">
+            <h2 class="section-title">⚡ قياسات البطارية المتقدمة (لحظية)</h2>
+            <p class="section-desc">قراءات كهربائية فعلية مباشرة عبر BatteryManager تتحدث تلقائياً كل ثانيتين.</p>
+            <div style="display:grid; grid-template-columns:repeat(2,1fr); gap:8px; font-size:12px;">
+                <div class="hw-item" style="flex-direction:column; align-items:flex-start; margin-bottom:0;">
+                    <span class="hw-status" style="color:#9ca3af;">التيار اللحظي</span>
+                    <strong id="advCurrentMa" class="text-emerald" style="font-size:14px;">-- mA</strong>
+                </div>
+                <div class="hw-item" style="flex-direction:column; align-items:flex-start; margin-bottom:0;">
+                    <span class="hw-status" style="color:#9ca3af;">القدرة (Power)</span>
+                    <strong id="advPowerW" class="text-amber" style="font-size:14px;">-- W</strong>
+                </div>
+                <div class="hw-item" style="flex-direction:column; align-items:flex-start; margin-bottom:0;">
+                    <span class="hw-status" style="color:#9ca3af;">الجهد الكهربائي</span>
+                    <strong id="advVoltageMv" style="font-size:14px; color:#fff;">-- mV</strong>
+                </div>
+                <div class="hw-item" style="flex-direction:column; align-items:flex-start; margin-bottom:0;">
+                    <span class="hw-status" style="color:#9ca3af;">معدل الصرف/الشحن</span>
+                    <strong id="advDrainRate" style="font-size:14px; color:#fb7185;">-- %/س</strong>
+                </div>
+                <div class="hw-item" style="flex-direction:column; align-items:flex-start; margin-bottom:0;">
+                    <span class="hw-status" style="color:#9ca3af;">السعة المتبقية (عداد)</span>
+                    <strong id="advChargeCounter" style="font-size:14px; color:#60a5fa;">-- mAh</strong>
+                </div>
+                <div class="hw-item" style="flex-direction:column; align-items:flex-start; margin-bottom:0;">
+                    <span class="hw-status" style="color:#9ca3af;">الحالة</span>
+                    <strong id="advBatStatus" style="font-size:14px; color:#34d399;">--</strong>
+                </div>
+            </div>
+            <button class="btn-apply" style="margin-top:10px; background:linear-gradient(90deg,#059669,#0d9488);" onclick="refreshAdvancedBattery()">
+                🔄 تحديث القراءات الآن
+            </button>
+            <div style="display:flex; gap:8px; margin-top:10px;">
+                <button class="btn-apply" style="margin-top:0; background:linear-gradient(90deg,#2563eb,#4f46e5); font-size:12px;" onclick="toggleBgService(true)">
+                    ▶️ تفعيل المراقبة الدائمة
+                </button>
+                <button class="btn-ignore" style="font-size:12px; padding:8px 12px;" onclick="toggleBgService(false)">
+                    ⏹ إيقاف
+                </button>
+            </div>
+            <div id="bgServiceStatus" style="margin-top:8px; font-size:11px; color:#9ca3af;">حالة الخدمة الخلفية: جاري التحقق...</div>
+        </section>
+
         <section id="resultsSection" class="hidden" style="display:flex; flex-direction:column; gap:16px;">
             <div class="card">
                 <h2 class="section-title">🖥️ تقرير المكونات والمستشعرات</h2>
@@ -295,6 +340,37 @@ class MainActivity : AppCompatActivity() {
             t.innerText = msg; t.classList.add('show');
             setTimeout(() => t.classList.remove('show'), 2500);
         }
+
+        function refreshAdvancedBattery() {
+            if (typeof AndroidBridge === 'undefined') return;
+            try {
+                const b = JSON.parse(AndroidBridge.getAdvancedBatteryInfo());
+                document.getElementById('advCurrentMa').innerText = b.currentMa + ' mA';
+                document.getElementById('advCurrentMa').className = b.currentMa < 0 ? 'text-amber' : 'text-emerald';
+                document.getElementById('advPowerW').innerText = b.powerW + ' W';
+                document.getElementById('advVoltageMv').innerText = b.voltageMv + ' mV';
+                document.getElementById('advDrainRate').innerText = b.drainPctPerHour + ' %/س';
+                document.getElementById('advChargeCounter').innerText = b.chargeCounterMah + ' mAh';
+                document.getElementById('advBatStatus').innerText = b.statusText;
+                const s = JSON.parse(AndroidBridge.getBgServiceStatus());
+                document.getElementById('bgServiceStatus').innerText = s.running
+                    ? 'حالة الخدمة الخلفية: 🟢 تعمل الآن بأقل استهلاك | إجمالي التفريغ المرصود: ' + s.dischargedPct + '% خلال ' + s.dischargedMin + ' د'
+                    : 'حالة الخدمة الخلفية: ⚪ متوقفة';
+            } catch (e) {}
+        }
+        function toggleBgService(enable) {
+            if (typeof AndroidBridge === 'undefined') return;
+            if (enable) {
+                AndroidBridge.startBgMonitorService();
+                showToast('تم تفعيل خدمة المراقبة الدائمة في الخلفية!');
+            } else {
+                AndroidBridge.stopBgMonitorService();
+                showToast('تم إيقاف خدمة المراقبة الخلفية.');
+            }
+            setTimeout(refreshAdvancedBattery, 500);
+        }
+        setInterval(refreshAdvancedBattery, 2000);
+        setTimeout(refreshAdvancedBattery, 600);
 
         function getIgnoredApps() {
             try { return JSON.parse(localStorage.getItem('ignored_apps') || '[]'); } catch (e) { return []; }
@@ -808,6 +884,46 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun getAdvancedBatteryInfo(): String {
+            val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            val intentFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            val batteryStatus: Intent? = context.registerReceiver(null, intentFilter)
+
+            val voltageMv = batteryStatus?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+            val status = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+            val statusText = when (status) {
+                BatteryManager.BATTERY_STATUS_CHARGING -> "جاري الشحن"
+                BatteryManager.BATTERY_STATUS_FULL -> "ممتلئة"
+                BatteryManager.BATTERY_STATUS_DISCHARGING -> "تفريغ الشحن"
+                else -> "غير معروف"
+            }
+
+            // قراءة التيار بالميكروأمبير وتحويله إلى ملي أمبير (mA)
+            val currentUa = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+            val currentMa = if (currentUa != Int.MIN_VALUE) (currentUa / 1000) else 0
+
+            // حساب القدرة الكهربائية بالواط (W)
+            val powerW = ((voltageMv / 1000.0) * (currentMa / 1000.0) * 100.0).roundToInt() / 100.0
+
+            // معدل الاستهلاك/الشحن التقديري (%/ساعة) بالنسبة لسعة التصميم 4370mAh
+            val designCapacityMah = 4370.0
+            val drainPctPerHour = (((currentMa / designCapacityMah) * 100.0) * 10.0).roundToInt() / 10.0
+
+            // قراءة عداد السعة المتبقية بالمايكروأمبير-ساعة وتحويله إلى mAh
+            val chargeCounterUah = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+            val chargeCounterMah = if (chargeCounterUah > 0) (chargeCounterUah / 1000) else 0
+
+            val json = JSONObject()
+            json.put("currentMa", currentMa)
+            json.put("powerW", powerW)
+            json.put("voltageMv", voltageMv)
+            json.put("drainPctPerHour", drainPctPerHour)
+            json.put("chargeCounterMah", chargeCounterMah)
+            json.put("statusText", statusText)
+            return json.toString()
+        }
+
+        @JavascriptInterface
         fun getRealRefreshRate(): Int {
             return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -916,6 +1032,31 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) {
                 openAppsSettings()
             }
+        }
+
+        @JavascriptInterface
+        fun startBgMonitorService() {
+            val intent = Intent(context, BatteryMonitorService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+        }
+
+        @JavascriptInterface
+        fun stopBgMonitorService() {
+            context.stopService(Intent(context, BatteryMonitorService::class.java))
+        }
+
+        @JavascriptInterface
+        fun getBgServiceStatus(): String {
+            val prefs = context.getSharedPreferences(BatteryMonitorService.PREFS_NAME, Context.MODE_PRIVATE)
+            val json = JSONObject()
+            json.put("running", BatteryMonitorService.isRunning)
+            json.put("dischargedPct", prefs.getInt("discharged_pct", 0))
+            json.put("dischargedMin", prefs.getLong("discharged_min", 0L))
+            return json.toString()
         }
     }
 }
